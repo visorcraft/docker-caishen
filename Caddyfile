@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: 2026 VisorCraft LLC
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Caddyfile for automatic Let's Encrypt ACME public-CA HTTPS fronting CaiShen.
+# Used with compose.caddy.yaml alongside docker-compose.yml.
+#
+# Required environment variable:
+#   CAISHEN_DOMAIN       Public FQDN pointing at this host (for example ledger.example.com)
+# Optional environment variables:
+#   CAISHEN_UPSTREAM_SNI SAN in ./certs/server.crt (default: caishen.local)
+#   CAISHEN_ACME_EMAIL   Uncomment the email directive below if your ACME CA requires one
+
+{
+	# Disable Caddy's local admin API inside the container.
+	admin off
+	# email {$CAISHEN_ACME_EMAIL}
+}
+
+{$CAISHEN_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# Structured access logs with Authorization, Cookie, and query strings scrubbed.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>uri regexp "\?.*" ""
+			}
+		}
+	}
+
+	# Defense-in-depth security headers matching nginx.conf.
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		Cache-Control "no-store"
+		Pragma "no-cache"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+	}
+
+	request_body {
+		max_size 16MB
+	}
+
+	# MCP Streamable HTTP + SSE routes (/mcp and multi-book /books/{alias}/mcp).
+	# Caddy forwards Origin, Authorization, Accept, Mcp-Session-Id, Mcp-Protocol-Version,
+	# Last-Event-ID, and X-Caishen-Toolsets verbatim without injecting empty headers.
+	@mcp {
+		path /mcp /books/*/mcp
+	}
+	handle @mcp {
+		reverse_proxy https://caishen:8443 {
+			flush_interval -1
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls_trust_pool file /etc/caddy/upstream-ca.crt
+				tls_server_name {$CAISHEN_UPSTREAM_SNI:caishen.local}
+				dial_timeout 5s
+				read_timeout 3600s
+				write_timeout 3600s
+			}
+		}
+	}
+
+	# OAuth 2.1 discovery (RFC 9728 / RFC 8414), DCR (RFC 7591), consent, and token endpoints.
+	@oauth {
+		path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/* /oauth/*
+	}
+	handle @oauth {
+		reverse_proxy https://caishen:8443 {
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls_trust_pool file /etc/caddy/upstream-ca.crt
+				tls_server_name {$CAISHEN_UPSTREAM_SNI:caishen.local}
+				dial_timeout 5s
+				read_timeout 60s
+				write_timeout 60s
+			}
+		}
+	}
+
+	# All remaining CaiShen routes (/rpc, /api/v1/*).
+	handle {
+		reverse_proxy https://caishen:8443 {
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto https
+			transport http {
+				tls_trust_pool file /etc/caddy/upstream-ca.crt
+				tls_server_name {$CAISHEN_UPSTREAM_SNI:caishen.local}
+				dial_timeout 5s
+				read_timeout 120s
+				write_timeout 120s
+			}
+		}
+	}
+}

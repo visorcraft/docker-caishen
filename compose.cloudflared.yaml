@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 VisorCraft LLC
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Turnkey Cloudflare Tunnel (cloudflared) overlay for CaiShen.
+# Exposes CaiShen over public HTTPS with zero inbound router ports open.
+#
+# Usage (Podman or Docker):
+#   1. Create a tunnel in Cloudflare Zero Trust Dashboard -> Networks -> Tunnels.
+#   2. Save the tunnel token to ./secrets/cloudflared_token (chmod 600, readable by UID 65532).
+#   3. Add a Public Hostname route pointing to:
+#        Service:            https://caishen:8443
+#        Origin Server Name: caishen.local (matching your server.crt SAN)
+#        CA Pool:            /etc/cloudflared/upstream-ca.crt
+#   4. Run:
+#      CAISHEN_PUBLISH_ADDR=127.0.0.1 podman compose -f docker-compose.yml -f compose.cloudflared.yaml up -d
+#
+# Zero Trust Access guidance:
+# - Protect your hostname with a Cloudflare Access policy (email OTP / IdP / Service Token)
+#   or allow OAuth 2.1 / scoped Bearer auth directly on /.well-known/*, /oauth/*, /mcp,
+#   and /books/*/mcp when connecting hosted remote MCP clients.
+# - Set CAISHEN_PUBLISH_ADDR=127.0.0.1 to publish host port 8443 only on loopback.
+# - Block inbound WAN access to host port 8443 in your host firewall.
+# - Contains zero hardcoded secrets; the tunnel token is read via --token-file.
+
+services:
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:latest
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token-file
+      - /run/secrets/cloudflared_token
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    volumes:
+      - ${CAISHEN_CLOUDFLARED_TOKEN_FILE_HOST:-./secrets/cloudflared_token}:/run/secrets/cloudflared_token:ro
+      - ${CAISHEN_TLS_CERT_DIR:-./certs}/server.crt:/etc/cloudflared/upstream-ca.crt:ro
+    depends_on:
+      caishen:
+        condition: service_healthy
+    restart: unless-stopped

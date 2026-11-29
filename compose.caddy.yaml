@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 VisorCraft LLC
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Turnkey Caddy ACME (Let's Encrypt) public HTTPS overlay for CaiShen.
+#
+# Usage (Podman or Docker):
+#   CAISHEN_PUBLISH_ADDR=127.0.0.1 CAISHEN_DOMAIN=ledger.example.com \
+#     podman compose -f docker-compose.yml -f compose.caddy.yaml up -d
+#
+# Security notes:
+# - Caddy terminates public-CA TLS on ports 80/443 and forwards over TLS to https://caishen:8443,
+#   verifying the internal server certificate pinned at /etc/caddy/upstream-ca.crt (no skip-verify).
+# - Set CAISHEN_PUBLISH_ADDR=127.0.0.1 to publish host port 8443 only on loopback.
+# - Block inbound internet access to host port 8443 in your host firewall so public traffic
+#   only enters via Caddy on ports 80/443.
+# - Contains zero hardcoded secrets; ACME certificates persist in the caddy_data named volume.
+
+services:
+  caddy:
+    image: docker.io/library/caddy:2-alpine
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CAISHEN_DOMAIN: ${CAISHEN_DOMAIN:?Set CAISHEN_DOMAIN to your public FQDN}
+      CAISHEN_UPSTREAM_SNI: ${CAISHEN_UPSTREAM_SNI:-caishen.local}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CAISHEN_TLS_CERT_DIR:-./certs}/server.crt:/etc/caddy/upstream-ca.crt:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      caishen:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

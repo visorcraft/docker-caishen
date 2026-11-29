@@ -1,0 +1,21 @@
+# Build artifacts and runtime data never relevant to the image build
+.git
+.gitignore
+.editorconfig
+.github
+README.md
+LICENSE
+Makefile
+docker-compose.yml
+compose.*.yaml
+Caddyfile
+tailscale-serve.json
+*.md
+*.tar
+*.tar.gz
+secrets/
+.secrets/
+certs/
+backups/
+book/
+data/

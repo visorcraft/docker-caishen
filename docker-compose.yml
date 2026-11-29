@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 VisorCraft LLC
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# CaiShen container image - hardened base docker-compose stack.
+#
+# Before starting:
+#   1. Create ./secrets/passphrase (>= 8 Unicode chars) and ./secrets/token
+#      (or ./secrets/tokens.json / OAuth secrets), owned by 10001:10001 (mode 0600).
+#   2. Create ./certs/server.crt (0644) and ./certs/server.key (0600, 10001:10001).
+#   3. Create ./backups owned by 10001:10001 (mode 0750).
+#   4. Run: docker compose up -d (or podman compose up -d).
+#
+# See README.md for full setup instructions and optional TLS overlays
+# (compose.caddy.yaml, compose.tailscale.yaml, compose.cloudflared.yaml).
+
+services:
+  caishen:
+    build: .
+    image: caishen:latest
+    container_name: caishen
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${CAISHEN_PUBLISH_ADDR:-0.0.0.0}:8443:8443"
+    environment:
+      CAISHEN_BOOK_DIR: /data/book/ledger
+      CAISHEN_BACKUP_DIR: /data/backups
+      CAISHEN_TIME_ZONE: ${CAISHEN_TIME_ZONE:-UTC}
+      CAISHEN_PASSPHRASE_FILE: ${CAISHEN_PASSPHRASE_FILE:-/run/secrets/passphrase}
+      CAISHEN_TOKEN_FILE: ${CAISHEN_TOKEN_FILE-/run/secrets/token}
+      CAISHEN_TOKENS_FILE: ${CAISHEN_TOKENS_FILE:-}
+      CAISHEN_OAUTH_ISSUER: ${CAISHEN_OAUTH_ISSUER:-}
+      CAISHEN_OAUTH_ADMIN_SECRET_FILE: ${CAISHEN_OAUTH_ADMIN_SECRET_FILE:-}
+      # Optional v1.3.0+ settings:
+      # CAISHEN_OAUTH_TOKEN_TTL_SECS: "3600"
+      # CAISHEN_TRUST_PROXY_HEADERS: "none"
+      # CAISHEN_ALLOWED_ORIGINS: "https://assistant.example.com"
+      # CAISHEN_MCP_DEFAULT_SCOPES: "ledger:read,ledger:write"
+    tmpfs:
+      - /run/caishen:rw,noexec,nosuid,nodev,size=16m,mode=1777
+      - /var/lib/nginx:rw,noexec,nosuid,nodev,size=16m,mode=1777
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    volumes:
+      - caishen_book:/data/book
+      - ${CAISHEN_HOST_BACKUP_DIR:-./backups}:/data/backups
+      - ${CAISHEN_SECRETS_DIR:-./secrets}:/run/secrets:ro
+      - ${CAISHEN_TLS_CERT_DIR:-./certs}:/run/certs:ro
+    restart: unless-stopped
+
+volumes:
+  caishen_book:

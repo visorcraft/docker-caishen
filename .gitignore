@@ -1,0 +1,23 @@
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local build output
+*-image.tar
+*.tar.gz
+
+# Runtime data, secrets, and TLS keys (never commit)
+secrets/
+.secrets/
+certs/
+backups/
+book/
+data/
+.env
+.env.*
+
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+/docs/superpowers/

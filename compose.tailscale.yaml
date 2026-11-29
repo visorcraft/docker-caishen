@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 VisorCraft LLC
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Turnkey Tailscale Serve (private tailnet HTTPS) and optional Funnel overlay for CaiShen.
+#
+# Usage (Podman or Docker):
+#   1. Save a reusable Tailscale auth key to ./secrets/tailscale_authkey (chmod 600).
+#   2. Run:
+#      CAISHEN_PUBLISH_ADDR=127.0.0.1 podman compose -f docker-compose.yml -f compose.tailscale.yaml up -d
+#
+# Security notes:
+# - Uses TS_USERSPACE=true so no /dev/net/tun device or NET_ADMIN capability is required.
+# - Shares the caishen container network namespace (network_mode: service:caishen) so
+#   Tailscale Serve proxies over in-kernel loopback (127.0.0.1:8080) with automatic
+#   public-CA Let's Encrypt *.ts.net TLS certificates.
+# - Tailscale auth key is read from a mounted secret file (file:/run/secrets/tailscale_authkey),
+#   never embedded in YAML or environment variables.
+# - tailscale-serve.json defaults AllowFunnel to false (private tailnet only).
+#   Only set AllowFunnel to true (and enable Funnel in tailnet ACLs) if you intentionally
+#   want public internet access for remote MCP connectors.
+# - Set CAISHEN_PUBLISH_ADDR=127.0.0.1 to publish host port 8443 only on loopback.
+# - Block inbound WAN access to host port 8443 in your host firewall.
+
+services:
+  tailscale:
+    image: docker.io/tailscale/tailscale:stable
+    network_mode: "service:caishen"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TS_HOSTNAME: ${TS_HOSTNAME:-caishen}
+      TS_AUTHKEY: file:/run/secrets/tailscale_authkey
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /tmp/tailscaled.sock
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /etc/tailscale/tailscale-serve.json
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+      - /var/run/tailscale:rw,noexec,nosuid,nodev,size=8m
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ${CAISHEN_TAILSCALE_AUTHKEY_FILE_HOST:-./secrets/tailscale_authkey}:/run/secrets/tailscale_authkey:ro
+      - ./tailscale-serve.json:/etc/tailscale/tailscale-serve.json:ro
+    depends_on:
+      caishen:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  tailscale_state:
