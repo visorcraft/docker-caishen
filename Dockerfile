@@ -9,7 +9,7 @@
 #
 # Build args:
 #   CAISHEN_REF   git ref (branch, tag, or commit) of visorcraft/CaiShen.
-#                 Default "v1.4.0" (the CaiShen release this image tracks).
+#                 Default "v1.4.1" (the CaiShen release this image tracks).
 #   RUST_VERSION  Rust toolchain version for the build stage. Default "1"
 #                 (selects docker.io/library/rust:1-trixie; CaiShen requires
 #                 Rust >= 1.95).
@@ -27,7 +27,7 @@
 # See README.md for docker-compose, TLS modes, secrets, and full configuration.
 
 ARG RUST_VERSION=1
-ARG CAISHEN_REF=v1.4.0
+ARG CAISHEN_REF=v1.4.1
 
 # ---- build stage: clone CaiShen and compile the stripped host binary --------
 FROM docker.io/library/rust:${RUST_VERSION}-trixie AS build

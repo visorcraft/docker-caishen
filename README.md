@@ -9,7 +9,7 @@ always-encrypted household financial ledger (`caishen host` behind a hardened
 TLS `nginx-light` reverse proxy).
 
 The `Dockerfile` is a two-stage build: it clones `visorcraft/CaiShen` (the
-`CAISHEN_REF` build arg, pinned to `v1.4.0` by default), compiles the stripped
+`CAISHEN_REF` build arg, pinned to `v1.4.1` by default), compiles the stripped
 `caishen` release binary from Rust source, and copies it onto a slim Debian
 runtime (`debian:trixie-slim`) running as unprivileged user `10001:10001`. The
 encrypted MongrelDB book and encrypted backups live on mounted volumes so a
@@ -184,7 +184,7 @@ The `CAISHEN_REF` build arg selects the git ref (branch, tag, or commit) of
 `visorcraft/CaiShen` to build:
 
 ```bash
-# Default build (CaiShen v1.4.0, the release this image tracks)
+# Default build (CaiShen v1.4.1, the release this image tracks)
 make build
 # or: podman build --format docker -t caishen .
 # or: make build-docker
@@ -209,7 +209,7 @@ cleanly:
    `/data/book`, `/data/backups`, `/run/secrets`, and `/run/certs` mounts:
 
 ```bash
-make build TAG=v1.4.0
+make build TAG=v1.4.1
 podman stop caishen
 podman rm caishen
 # Recreate with the same volumes and secrets (or: docker compose up -d)
